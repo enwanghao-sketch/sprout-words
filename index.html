@@ -173,6 +173,21 @@
   .unit-name { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .unit-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink3); font-weight: 600; }
   .unit-go { width: 18px; height: 18px; color: var(--ink3); flex-shrink: 0; }
+  .unit-item.locked { background: transparent; border-style: dashed; color: var(--ink2); }
+  .unit-item.locked .unit-num { background: transparent; border: 1.5px dashed var(--line); color: var(--ink3); }
+  .unit-item.locked .unit-go { opacity: .55; }
+  .lock-tag {
+    font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: var(--r-pill);
+    background: var(--inset); color: var(--ink2);
+  }
+  .trial-badge {
+    font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: var(--r-pill);
+    background: var(--sun-s); color: var(--sun); margin-left: 2px;
+  }
+  .trial-note {
+    font-size: 13px; color: var(--ink2); line-height: 1.6; margin-top: 12px;
+    padding: 12px 14px; border-radius: var(--r-md); background: var(--sun-s); color: #8a5a12;
+  }
 
   .stars { display: inline-flex; gap: 2px; vertical-align: middle; }
   .stars svg { width: 15px; height: 15px; }
@@ -382,9 +397,10 @@
     <div class="brand">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-9"/><path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/></svg>
       <span>小芽单词</span>
+      <span class="trial-badge" id="trialBadge" style="display:none">试用版</span>
     </div>
     <div class="grade-pills" id="gradeBar"></div>
-    <div class="top-stat"><b id="topMastered">0</b> / 1000</div>
+    <div class="top-stat"><b id="topMastered">0</b> / <span id="topTotal">1000</span></div>
   </header>
 
   <main class="main" id="main"></main>
@@ -426,6 +442,10 @@
   var KEY = 'sprout_ipad_v2';
   var SH = window.SpellHelper;
   var LEX = window.LEXICON_BY_GRADE || {};
+  var META = window.LEXICON_META || null;
+  var TRIAL = !!(META && META.trial);              /* 试用版：每个年级只带第 1 关的词 */
+  var TOTAL_WORDS = (META && META.total) || 1000;  /* 完整版总词数（展示用） */
+  var TRIAL_WORDS = (META && META.trialWords) || 0;
   var ART = window.WordArt || null;
 
   var ICON = {
@@ -435,7 +455,8 @@
     star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8L12 3.2z"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>',
-    clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h6"/></svg>'
+    clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h6"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
   };
 
   /* ============================================================
@@ -551,6 +572,22 @@
       map[w.unit].words.push(w);
     });
     return order;
+  }
+  /* 地图用：列出全部关卡；试用版里未带词的关卡标为 locked（来自 LEXICON_META） */
+  function allUnitsOf(g) {
+    var open = {};
+    unitsOf(g).forEach(function (u) { open[u.unit] = u; });
+    var meta = (TRIAL && META.grades && META.grades[g]) ? META.grades[g].units : null;
+    if (meta) {
+      return meta.map(function (m) {
+        var u = open[m.unit];
+        return {
+          unit: m.unit, theme: m.theme || (u ? u.theme : ''),
+          words: u ? u.words : [], open: !!u, count: m.count || (u ? u.words.length : 0)
+        };
+      });
+    }
+    return unitsOf(g).map(function (u) { u.open = true; u.count = u.words.length; return u; });
   }
   var WORD_INDEX = null;
   function findWord(id) {
@@ -689,6 +726,8 @@
       return '<button class="grade-pill ' + (state.grade === g ? 'active' : '') + '" onclick="App.setGrade(\'' + g + '\')">' + g + '</button>';
     }).join('');
     $('topMastered').textContent = totalMasteredAll();
+    var tt = $('topTotal'); if (tt) tt.textContent = TOTAL_WORDS;
+    var tb = $('trialBadge'); if (tb) tb.style.display = TRIAL ? '' : 'none';
   }
   function setGrade(g) {
     if (GRADES.indexOf(g) < 0 || g === state.grade) return;
@@ -720,6 +759,7 @@
      ============================================================ */
   function renderMap() {
     var us = unitsOf();
+    var listUnits = allUnitsOf(state.grade);
     if (!us.length) { $('main').innerHTML = '<div class="card empty">词库加载失败</div>'; return; }
     var sel = us.filter(function (u) { return u.unit === state.selectedUnit; })[0] || us[0];
     state.selectedUnit = sel.unit;
@@ -730,7 +770,7 @@
 
     var html = '<div class="map-grid">'
       + '<div class="map-side"><div class="card mission">'
-      + '<div class="mission-top"><span class="tag">第 ' + sel.unit + ' 站</span><span class="tag ghost">' + GRADE_CN[state.grade] + ' · ' + us.length + ' 关</span></div>'
+      + '<div class="mission-top"><span class="tag">第 ' + sel.unit + ' 站</span><span class="tag ghost">' + GRADE_CN[state.grade] + ' · ' + listUnits.length + ' 关</span></div>'
       + '<div class="mission-title">' + esc(sel.theme) + '</div>'
       + '<div class="mission-stars">' + starRow(selStars) + '</div>'
       + '<div class="prog-track"><div class="prog-fill" style="width:' + pct + '%"></div></div>'
@@ -741,9 +781,19 @@
       + '<button class="btn btn-secondary" onclick="App.startQuiz(' + sel.unit + ',5)">只练 5 词</button>'
       + (reviewCount > 0 ? '<button class="btn btn-sun" onclick="App.openCards(' + sel.unit + ',true)">复习 ' + reviewCount + ' 词</button>' : '')
       + '</div></div>'
-      + '</div></div>'
+      + '</div>'
+      + (TRIAL ? '<div class="trial-note">试用版：每个年级开放第 1 关（共 ' + TRIAL_WORDS + ' 词）。完整版 ' + TOTAL_WORDS + ' 词将随微信小程序「小芽单词」上线开放，进度与记录在试用版内正常保存。</div>' : '')
+      + '</div>'
       + '<div class="map-list">'
-      + us.map(function (u) {
+      + listUnits.map(function (u) {
+          if (!u.open) {
+            return '<button class="unit-item locked" onclick="App.tapUnit(' + u.unit + ')">'
+              + '<span class="unit-num">' + pad2(u.unit) + '</span>'
+              + '<span class="unit-info"><span class="unit-name">' + esc(u.theme) + '</span>'
+              + '<span class="unit-meta"><span class="lock-tag">完整版</span><span>' + u.count + ' 词</span></span></span>'
+              + '<span class="unit-go">' + ICON.lock + '</span>'
+              + '</button>';
+          }
           var c = u.words.filter(function (w) { return statusOf(w.id) >= 1; }).length;
           var st = unitStars(u.words.map(function (w) { return levelOf(w.id); }));
           return '<button class="unit-item ' + (u.unit === sel.unit ? 'selected' : '') + '" onclick="App.tapUnit(' + u.unit + ')">'
@@ -758,10 +808,21 @@
     $('main').scrollTop = 0;
   }
   function tapUnit(n) {
+    if (TRIAL) {
+      var hit = allUnitsOf(state.grade).filter(function (u) { return u.unit === n; })[0];
+      if (hit && !hit.open) { openLockedModal(hit); return; }
+    }
     if (state.selectedUnit === n) { openCards(n, false); return; }
     state.selectedUnit = n;
     save();
     renderMap();
+  }
+  function openLockedModal(u) {
+    $('modal').innerHTML = '<h3>第 ' + u.unit + ' 关 · ' + esc(u.theme) + '</h3>'
+      + '<p style="font-size:15px;color:var(--ink2);line-height:1.7;margin:0 0 10px;">这一关共 ' + u.count + ' 词，在完整版里。</p>'
+      + '<p style="font-size:15px;color:var(--ink2);line-height:1.7;margin:0 0 16px;">当前是试用版：每个年级开放第 1 关（共 ' + TRIAL_WORDS + ' 词）。完整版共 ' + TOTAL_WORDS + ' 词，将随微信小程序「小芽单词」上线开放。</p>'
+      + '<div class="action-row"><button class="btn btn-primary" onclick="App.closeMask()">知道了</button></div>';
+    $('mask').classList.add('show');
   }
 
   /* ============================================================
@@ -1322,7 +1383,7 @@
       + '<div class="metrics">'
       + '<div class="metric"><div class="metric-val">' + (Number(state.streak) || 0) + ' 天</div><div class="metric-lbl">连续学习</div></div>'
       + '<div class="metric"><div class="metric-val">' + today.length + ' 词</div><div class="metric-lbl">今日攻克</div></div>'
-      + '<div class="metric"><div class="metric-val">' + all + '/1000</div><div class="metric-lbl">全库精通</div></div>'
+      + '<div class="metric"><div class="metric-val">' + all + '/' + TOTAL_WORDS + '</div><div class="metric-lbl">全库精通</div></div>'
       + '</div>'
       + '<div class="sub-title">今日独立拼写攻克词表</div>'
       + '<div class="chips">' + todayChips + '</div>'
@@ -1351,6 +1412,7 @@
       + '<button class="btn btn-secondary" onclick="App.resetGrade()">重置' + GRADE_CN[state.grade] + '进度</button>'
       + '</div>'
       + '<div class="voice-line">当前语音：' + esc(voiceLabel()) + '。朗读使用 iPad 自带的 en-US 语音，离线可用；若没有声音，请检查侧边静音键与音量。</div>'
+      + (TRIAL ? '<div class="trial-note">当前为试用版：每个年级开放第 1 关（共 ' + TRIAL_WORDS + ' 词）。完整版 ' + TOTAL_WORDS + ' 词将随微信小程序「小芽单词」上线开放。</div>' : '')
       + '</div></div>';
 
     $('main').innerHTML = html;

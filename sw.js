@@ -1,7 +1,7 @@
 /* 小芽单词 · iPad 离线版 Service Worker
    首次联网打开后把全部资源缓存到本地；之后断网也能从主屏幕全屏打开。
    更新版本时把 CACHE 里的版本号 +1 即可让旧缓存失效。 */
-var CACHE = 'sprout-ipad-v1';
+var CACHE = 'sprout-ipad-demo-v1';
 var ASSETS = [
   './',
   './index.html',

@@ -1,4 +1,4 @@
-/* 自动生成：node tools/build-ipad-web.js（源：miniprogram/utils/） */
+/* 代码：MIT License（见 LICENSE）；数据部分见 CONTENT-LICENSE.md */
 (function () {
   var __defs = {};
   var __cache = {};
